@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SyncPlan</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #141518; 
+            --surface: #222328; 
+            --surface-light: #2C2D32;
+            --text-main: #FFFFFF;
+            --text-sec: #86888D;
+            --accent: #E3A690;
+            --accent-bg: #3B2E2A;
+            --border: rgba(255, 255, 255, 0.08); 
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            background-color: var(--bg); 
+            margin: 0; 
+            padding: 0 0 100px 0; 
+            color: var(--text-main); 
+            overflow-x: hidden; 
+            user-select: none; 
+            -webkit-user-select: none; 
+        }
+        
+        /* БЛОК 1: ШАПКА */
+        .header-section {
+            background-color: var(--bg);
+            padding: 20px 20px 40px 20px;
+            position: relative;
+            z-index: 1;
+            height: 110px; /* Жестко фиксируем для одинакового размера везде */
+            box-sizing: border-box;
+        }
+
+        .header { display: flex; justify-content: space-between; align-items: center; }
+        .header-date { font-size: 24px; font-weight: 600; cursor: pointer; color: var(--text-main); text-transform: uppercase; }
+        .header-icons { display: flex; gap: 15px; font-size: 20px; color: var(--text-sec); align-items: center; }
+
+        /* АКЦЕНТНЫЙ БЕЙДЖ ДЛЯ ДАТЫ */
+        .month-badge {
+            background: var(--accent-bg);
+            color: var(--accent);
+            padding: 8px 16px;
+            border-radius: 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            text-transform: uppercase;
+            cursor: pointer;
+            border: 1px solid rgba(227, 166, 144, 0.2);
+            transition: 0.2s;
+        }
+        
+        /* БЛОК 2: СРЕДНИЙ (СТРОГАЯ ВЫСОТА) */
+        .calendar-block { 
+            background: var(--surface); 
+            border-radius: 36px 36px 0 0; 
+            padding: 25px 20px 65px 20px; 
+            margin-top: -25px; 
+            position: relative;
+            z-index: 2;
+            box-shadow: 0 -12px 24px rgba(0,0,0,0.5); 
+            border-top: 1px solid var(--border); 
+            transition: 0.3s ease;
+            box-sizing: border-box;
+            height: 185px; /* СТРОГАЯ ФИКСАЦИЯ ВЫСОТЫ ДЛЯ 100% СИММЕТРИИ ВКЛАДОК */
+            overflow: hidden;
+        }
+        .calendar-block.expanded {
+            height: auto;
+            padding-bottom: 65px;
+        }
+        
+        .cal-nav-row { display: none; justify-content: space-between; align-items: center; margin-bottom: 20px; padding: 0 5px; }
+        .cal-nav-row.show { display: flex; }
+        .nav-arrow { font-size: 16px; padding: 5px 15px; color: var(--text-main); cursor: pointer; background: var(--surface-light); border-radius: 12px; }
+        .nav-month-title { font-size: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+
+        .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 13px; font-weight: 600; color: var(--text-sec); margin-bottom: 15px; }
+        .cal-days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px 0; text-align: center; }
+        .cal-day { width: 38px; height: 38px; margin: 0 auto; display: flex; justify-content: center; align-items: center; border-radius: 50%; font-size: 15px; font-weight: 500; color: var(--text-sec); cursor: pointer; transition: 0.2s; }
+        .cal-day.current-month { color: var(--text-main); }
+        .cal-day.muted { color: rgba(255,255,255,0.2); cursor: default; }
+        .cal-day.active { background-color: var(--accent); color: #1A1B1F; font-weight: 600; box-shadow: 0 4px 10px rgba(227, 166, 144, 0.3); }
+
+        .swipe-pill { width: 40px; height: 4px; background: rgba(255,255,255,0.15); border-radius: 4px; margin: 15px auto 0 auto; }
+
+        /* БЛОК 3: НИЖНИЙ (APPLE WALLET STYLE) */
+        .tasks-sheet {
+            background: var(--bg);
+            border-radius: 36px 36px 0 0; 
+            padding: 35px 20px 40px 20px;
+            margin-top: -45px; 
+            position: relative;
+            z-index: 3;
+            box-shadow: 0 -12px 24px rgba(0,0,0,0.6); 
+            border-top: 1px solid var(--border); 
+            min-height: 60vh;
+        }
+
+        .today-cluster { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 25px; margin-left: 5px; }
+        .tc-label { font-size: 20px; font-weight: 700; color: var(--text-main); letter-spacing: 1px; text-transform: uppercase; line-height: 1; }
+        .tc-date { font-size: 46px; font-weight: 700; color: var(--text-main); line-height: 1; margin: 4px 0; }
+        .tc-day { font-size: 15px; color: var(--text-sec); font-weight: 500; text-transform: capitalize; }
+
+        .magic-btn { width: 100%; background: rgba(227, 166, 144, 0.1); border: 1px solid rgba(227, 166, 144, 0.2); color: var(--accent); padding: 14px; border-radius: 16px; font-size: 14px; font-weight: 600; margin-bottom: 20px; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 8px; transition: 0.2s; }
+        
+        /* КАРТОЧКИ */
+        .card-container { position: relative; margin-bottom: 12px; border-radius: 24px; overflow: hidden; background: var(--bg); display: flex; align-items: center; }
+        .card-actions-left { position: absolute; left: 0; width: 80px; height: 100%; display: flex; align-items: center; justify-content: center; background-color: var(--surface-light); border-radius: 24px 0 0 24px; }
+        .card-actions-right { position: absolute; right: 0; width: 80px; height: 100%; display: flex; align-items: center; justify-content: center; background-color: #D15C41; border-radius: 0 24px 24px 0; }
+        .action-btn { background: none; border: none; font-size: 24px; cursor: pointer; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        
+        .task-card { background: var(--bg); border-radius: 24px; padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); position: relative; z-index: 2; width: 100%; box-sizing: border-box; touch-action: pan-y; transition: transform 0.2s ease-out; }
+        .task-meta { font-size: 11px; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .task-meta .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .task-title { font-size: 15px; font-weight: 600; color: var(--text-main); text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.3; }
+        .task-icon { width: 44px; height: 44px; border-radius: 14px; display: flex; justify-content: center; align-items: center; font-size: 20px; flex-shrink: 0; margin-left: 15px; background: var(--surface-light); }
+        
+        .dot-peach { background: var(--accent); }
+        .dot-grey { background: var(--text-sec); }
+
+        /* FAB - СЛЕГКА НАЕЗЖАЕТ НА НАВБАР (bottom 84px) */
+        .fab { position: fixed; bottom: 84px; right: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--surface-light); color: var(--text-main); border: 1px solid var(--border); font-size: 32px; font-weight: 300; display: flex; justify-content: center; align-items: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); cursor: pointer; z-index: 100; backdrop-filter: blur(10px); }
+
+        /* BOTTOM NAV */
+        .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--bg); display: flex; justify-content: space-around; padding: 15px 0 25px 0; border-top: 1px solid var(--border); z-index: 90; transition: background-color 0.3s ease; }
+        .nav-item { font-size: 24px; color: var(--text-sec); cursor: pointer; transition: 0.2s; display: flex; justify-content: center; align-items: center; width: 50px; height: 50px; border-radius: 50%; }
+        .nav-item.active { background: var(--surface); color: var(--accent); }
+
+        #view-groups-list, #view-profile { display: none; } 
+        
+        .group-btn-create { width: 100%; padding: 18px; background-color: var(--surface-light); color: var(--text-main); border: none; border-radius: 24px; font-size: 15px; font-weight: 600; cursor: pointer; transition: 0.2s; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        .group-header-card { display: flex; align-items: center; margin-bottom: 15px; cursor: pointer; background: var(--bg); padding: 16px 20px; border-radius: 24px; border: 1px solid var(--border); }
+        .group-icon { font-size: 24px; margin-right: 15px; background: var(--surface-light); border-radius: 14px; width: 48px; height: 48px; display: flex; justify-content: center; align-items: center; } 
+        .group-title-main { font-size: 16px; font-weight: 600; color: var(--text-main); text-transform: uppercase; } 
+        .group-subtitle-main { font-size: 12px; color: var(--text-sec); margin-top: 4px; } 
+        .invite-box { background: var(--surface); border-radius: 16px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; margin-top: 10px; border: 1px solid var(--border); } 
+        .invite-link { font-size: 12px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; font-family: monospace; } 
+        .copy-btn { background: var(--surface-light); color: var(--text-main); border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+        /* MODALS */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal-content { background: var(--surface); padding: 25px; border-radius: 32px; width: 85%; max-width: 340px; border: 1px solid var(--border); box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
+        .modal-content h3 { margin-top: 0; margin-bottom: 20px; font-size: 18px; color: var(--text-main); text-transform: uppercase; letter-spacing: 1px; text-align: center; }
+        
+        .modal-input { width: 100%; padding: 16px; margin-bottom: 15px; border: 1px solid var(--border); border-radius: 16px; box-sizing: border-box; font-family: inherit; font-size: 15px; background: var(--bg); color: var(--text-main); color-scheme: dark; }
+        .modal-input:focus { outline: none; border-color: var(--accent); }
+        input[type="time"]::-webkit-datetime-edit-ampm-field { display: none; }
+        input[type="time"]::-webkit-clear-button { display: none; }
+
+        .time-row { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; } .time-row .modal-input { margin-bottom: 0; }
+        .modal-buttons { display: flex; flex-direction: column; gap: 10px; } .modal-row-btns { display: flex; gap: 10px; width: 100%; }
+        .modal-buttons button { flex: 1; padding: 16px; border-radius: 16px; border: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+        .btn-cancel { background: var(--surface-light); color: var(--text-main); } .btn-save { background: var(--accent); color: #1A1B1F; } 
+        
+        .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: 40px; color: var(--text-sec); text-align: center; }
+        .empty-state-icon { font-size: 48px; margin-bottom: 15px; opacity: 0.3; }
+        .slot-card { background: var(--bg); padding: 18px; border-radius: 20px; border: 1px solid var(--border); color: var(--accent); font-weight: 600; display: flex; justify-content: center; font-size: 16px;}
+        
+        /* ПУНКТЫ ПРОФИЛЯ */
+        .invite-card { background: var(--surface); border-radius: 24px; padding: 20px; margin-bottom: 25px; border: 1px solid var(--border); }
+        .invite-title { font-size: 16px; font-weight: 600; color: var(--text-main); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+        .invite-desc { font-size: 13px; color: var(--text-sec); margin-bottom: 15px; line-height: 1.4; }
+        .invite-btns { display: flex; gap: 10px; }
+        .btn-blue { background: #0A84FF; color: white; border: none; border-radius: 14px; padding: 12px; flex: 1; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 6px;}
+        .btn-dark { background: var(--surface-light); color: var(--text-main); border: none; border-radius: 14px; padding: 12px; flex: 1; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 6px;}
+
+        .settings-group { margin-bottom: 25px; }
+        .settings-title { font-size: 12px; color: var(--text-sec); margin-bottom: 12px; text-transform: uppercase; font-weight: 600; letter-spacing: 1px; padding-left: 5px;}
+        .setting-item { background: var(--surface); border-radius: 20px; padding: 15px 20px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        
+        .color-picker { display: flex; gap: 12px; }
+        .color-circle { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; transition: 0.2s; box-sizing: border-box; }
+        .color-circle.active { border: 3px solid #FFFFFF; transform: scale(1.1); box-shadow: 0 0 10px rgba(0,0,0,0.5);}
+        
+        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--surface-light); transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(22px); }
+        
+        /* УЧАСТНИКИ */
+        .member-row { display:flex; justify-content:space-between; align-items:center; background:var(--bg); padding:14px; border-radius:16px; border:1px solid var(--border); }
+        .member-name { font-weight:600; font-size:15px; color:var(--text-main); margin-bottom: 2px;}
+        .member-role { font-size:12px; color:var(--text-sec); }
+    </style>
+</head>
+<body>
+
+    <!-- ЕДИНЫЙ КАЛЕНДАРЬ -->
+    <div id="view-calendar">
+        <div class="header-section">
+            <div class="header">
+                <!-- Овал как в макете -->
+                <div class="month-badge" id="btn-open-calendar" onclick="toggleCalendar()">
+                    <span id="header-month-year"></span>
+                    <span id="cal-toggle-icon" style="font-size: 11px;">▼</span>
+                </div>
+                <div class="header-icons">
+                    <span id="btn-back-group" style="display:none; font-size: 14px; cursor: pointer; color:var(--text-sec); background: var(--surface-light); padding: 6px 12px; border-radius: 12px;" onclick="goBackToGroups()"></span>
+                    <span id="group-title-header" style="font-size:14px; color:var(--accent); display:none; font-weight:600;"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="calendar-block" id="calendar-block">
+            <div class="cal-nav-row" id="cal-nav-row">
+                <span class="nav-arrow" onclick="changeMonth(-1); event.stopPropagation();">❮</span>
+                <span class="nav-month-title" id="expanded-month-title"></span>
+                <span class="nav-arrow" onclick="changeMonth(1); event.stopPropagation();">❯</span>
+            </div>
+            <div class="cal-weekdays" id="cal-weekdays-container"></div>
+            <div class="cal-days-grid" id="week-strip"></div>
+            <div class="cal-days-grid" id="month-grid" style="display: none;"></div>
+            <div class="swipe-pill" onclick="toggleCalendar()"></div>
+        </div>
+
+        <div class="tasks-sheet">
+            <div style="display:flex; gap:10px; margin-bottom: 20px;">
+                <button class="magic-btn" id="magic-slots-btn" style="display: none; margin:0; flex:1;" onclick="findFreeSlots()"></button>
+                <button class="magic-btn" id="members-btn" style="display: none; margin:0; flex:0.3; background: var(--surface-light); border: 1px solid var(--border);" onclick="openMembers()"><span style="font-size:18px;">👥</span></button>
+            </div>
+
+            <div class="today-cluster">
+                <div class="tc-label" id="text-today">СЕГОДНЯ</div>
+                <div class="tc-date" id="display-day-number">--</div>
+                <div class="tc-day" id="display-day-name">----</div>
+            </div>
+
+            <div class="empty-state" id="empty-state-personal">
+                <div class="empty-state-icon">🗓️</div>
+                <div class="empty-state-text" id="empty-text">Планы отсутствуют</div>
+            </div>
+            
+            <div id="cards-container"></div>
+        </div>
+        
+        <button class="fab" id="add-btn">+</button>
+    </div>
+
+    <!-- СПИСОК ГРУПП -->
+    <div id="view-groups-list">
+        <div class="header-section">
+            <div class="header">
+                <div class="header-date" id="header-groups" style="font-size: 24px; text-transform: uppercase;">СОВМЕСТНЫЕ ПЛАНЫ</div>
+            </div>
+        </div>
+        
+        <div class="calendar-block" style="display: flex; align-items: center; justify-content: center;">
+            <button class="group-btn-create" id="btn-create-group" style="margin: 0; width: 100%;">+ Новая группа</button>
+        </div>
+
+        <div class="tasks-sheet">
+            <div class="empty-state" id="empty-state-groups">
+                <div class="empty-state-icon">👥</div>
+                <div class="empty-state-text" id="empty-groups-text">У вас пока нет общих групп.</div>
+            </div>
+            <div id="groups-container"></div>
+        </div>
+    </div>
+
+    <!-- ПРОФИЛЬ -->
+    <div id="view-profile">
+        <div class="header-section">
+            <div class="header">
+                <div class="header-date" id="header-profile" style="font-size: 24px; text-transform: uppercase;">ПРОФИЛЬ</div>
+            </div>
+        </div>
+
+        <div class="calendar-block" style="display: flex; flex-direction: row; align-items: flex-start; justify-content: flex-start; gap: 20px; padding-top: 30px;">
+            <div id="profile-avatar-large" style="width: 64px; height: 64px; border-radius: 50%; background-color: var(--surface-light); background-size: cover; background-position: center; display: flex; justify-content: center; align-items: center; font-size: 28px; flex-shrink: 0;">👤</div>
+            <div style="display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 64px;">
+                <div style="font-size: 20px; font-weight: 600; color: var(--text-main);" id="profile-name-large">Гость</div>
+                <div style="font-size: 14px; color: var(--text-sec); font-weight: 500;" id="profile-username">@username</div>
+            </div>
+        </div>
+
+        <div class="tasks-sheet">
+            <div class="invite-card">
+                <div class="invite-title" id="t-invite-title">🎁 Пригласить друзей</div>
+                <div class="invite-desc" id="t-invite-desc">Если SyncPlan помогает — поделитесь с другом.</div>
+                <div class="invite-btns">
+                    <button class="btn-blue" onclick="shareBot()">
+                        <span style="font-size:16px;">⏏</span> <span id="t-share">Поделиться</span>
+                    </button>
+                    <button class="btn-dark" onclick="copyBotLink()">
+                        <span style="font-size:16px;">⎘</span> <span id="t-copy">Копировать</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="settings-group">
+                <div class="settings-title" id="t-appearance">ВНЕШНИЙ ВИД</div>
+                <div class="setting-item">
+                    <span style="font-weight: 500; font-size: 15px;" id="text-theme">🎨 Тема</span>
+                    <select class="modal-input" id="theme-select" style="width: auto; padding: 8px 12px; margin: 0; background: var(--surface-light); border: none; border-radius: 10px; font-weight: 500;" onchange="applyThemeAndSave()">
+                        <option value="dark" id="opt-dark">Тёмная</option>
+                        <option value="light" id="opt-light">Светлая</option>
+                    </select>
+                </div>
+
+                <div class="setting-item">
+                    <span style="font-weight: 500; font-size: 15px;" id="t-accent">✨ Акцент</span>
+                    <div class="color-picker">
+                        <div class="color-circle active" data-color="#E3A690" style="background: #E3A690;" onclick="changeAccent('#E3A690', this, true)"></div>
+                        <div class="color-circle" data-color="#84A6C5" style="background: #84A6C5;" onclick="changeAccent('#84A6C5', this, true)"></div>
+                        <div class="color-circle" data-color="#9CA4D6" style="background: #9CA4D6;" onclick="changeAccent('#9CA4D6', this, true)"></div>
+                        <div class="color-circle" data-color="#A6C584" style="background: #A6C584;" onclick="changeAccent('#A6C584', this, true)"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-group">
+                <div class="settings-title" id="t-algo">АЛГОРИТМ И УВЕДОМЛЕНИЯ</div>
+                <div class="setting-item">
+                    <span style="font-weight: 500; font-size: 15px;" id="t-notif">🔔 Уведомления от бота</span>
+                    <label class="switch"><input type="checkbox" id="notif-toggle" checked onchange="saveSettings()"><span class="slider"></span></label>
+                </div>
+                
+                <div class="setting-item" style="flex-direction: column; align-items: flex-start; gap: 15px;">
+                    <div style="display:flex; justify-content: space-between; width: 100%; align-items: center;">
+                        <span style="font-weight: 500; font-size: 15px;" id="t-quiet">🌙 Тихие часы</span>
+                        <label class="switch"><input type="checkbox" checked id="quiet-toggle" onchange="toggleQuietHours()"><span class="slider"></span></label>
+                    </div>
+                    <div class="time-row" style="width: 100%; margin: 0;" id="quiet-times">
+                        <input type="time" class="modal-input" style="background: var(--surface-light); border:none;" value="23:00">
+                        <span style="color:var(--text-sec)">—</span>
+                        <input type="time" class="modal-input" style="background: var(--surface-light); border:none;" value="08:00">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM NAV -->
+    <div class="bottom-nav">
+        <div class="nav-item active" id="nav-personal">🏠</div>
+        <div class="nav-item" id="nav-groups">👥</div>
+        <div class="nav-item" id="nav-profile">👤</div>
+    </div>
+
+    <!-- МОДАЛКИ -->
+    <div class="modal-overlay" id="modal">
+        <div class="modal-content">
+            <h3 id="modal-title">НОВЫЙ ПЛАН</h3>
+            <select id="task-type" class="modal-input">
+                <option value="meeting" id="opt-meeting">Встреча</option>
+                <option value="work" id="opt-work">Работа / дела</option>
+                <option value="personal" id="opt-personal">Личное</option>
+                <option value="sport" id="opt-sport">Спорт</option>
+            </select>
+            <input type="text" id="task-title" placeholder="Название" class="modal-input">
+            <input type="date" id="task-date" class="modal-input">
+            <div class="time-row">
+                <input type="time" id="task-time-start" class="modal-input" lang="ru-RU" required>
+                <span style="color:var(--text-sec)">—</span>
+                <input type="time" id="task-time-end" class="modal-input" lang="ru-RU" required>
+            </div>
+            <div class="modal-buttons">
+                <div class="modal-row-btns">
+                    <button class="btn-cancel" id="close-modal">Отмена</button>
+                    <button class="btn-save" id="save-task">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-group">
+        <div class="modal-content">
+            <h3 id="modal-group-title">НОВАЯ ГРУППА</h3>
+            <input type="text" id="group-title" placeholder="Название" class="modal-input">
+            <div class="modal-buttons">
+                <div class="modal-row-btns">
+                    <button class="btn-cancel" id="close-group-modal">Отмена</button>
+                    <button class="btn-save" id="save-group">Создать</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-slots">
+        <div class="modal-content">
+            <h3 id="modal-slots-title">СВОБОДНОЕ ВРЕМЯ</h3>
+            <div id="slots-container" style="max-height: 300px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom: 20px;"></div>
+            <button class="btn-cancel" id="close-slots-btn" style="width:100%; padding:16px; border-radius:16px; border:none; font-weight:600;" onclick="document.getElementById('modal-slots').style.display='none'">Закрыть</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-members">
+        <div class="modal-content">
+            <h3 id="modal-members-title">УЧАСТНИКИ</h3>
+            <div id="members-container" style="max-height: 300px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom: 20px;"></div>
+            <button class="btn-cancel" id="close-members-btn" style="width:100%; padding:16px; border-radius:16px; border:none; font-weight:600;" onclick="document.getElementById('modal-members').style.display='none'">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand(); tg.ready();
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        let API_BASE = urlParams.get('api') || "http://127.0.0.1:5000";
+
+        const user = tg.initDataUnsafe?.user;
+        const currentUserId = user ? user.id : 123456; 
+        const userName = user ? user.first_name : 'Guest';
+        const userUsername = user && user.username ? '@' + user.username : '';
+        let currentGroupId = null; 
+
+        if (user) {
+            const elName = document.getElementById('profile-name-large');
+            if(elName) elName.innerText = userName;
+            
+            const elUsername = document.getElementById('profile-username');
+            if(elUsername) {
+                if (userUsername) elUsername.innerText = userUsername;
+                else elUsername.style.display = 'none';
+            }
+            
+            const elAvatar = document.getElementById('profile-avatar-large');
+            if (elAvatar && user.photo_url) {
+                elAvatar.innerText = '';
+                elAvatar.style.backgroundImage = `url('${user.photo_url}')`;
+            }
+
+            fetch(`${API_BASE}/api/users/${currentUserId}/sync`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({first_name: userName, username: userUsername})
+            }).then(() => loadSettings());
+        } else {
+            const elUsername = document.getElementById('profile-username');
+            if(elUsername) elUsername.style.display = 'none';
+        }
+
+        // ==========================================
+        // ЛОКАЛИЗАЦИЯ
+        // ==========================================
+        const langCode = (user?.language_code || navigator.language || 'ru').substring(0, 2).toLowerCase();
+        const isEn = langCode === 'en';
+
+        const t = {
+            today: isEn ? "TODAY" : "СЕГОДНЯ",
+            monthsNom: isEn ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] : ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
+            days: isEn ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
+            shortDays: isEn ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+            emptyPersonal: isEn ? "No plans" : "Планы отсутствуют",
+            sharedPlans: isEn ? "SHARED PLANS" : "СОВМЕСТНЫЕ ПЛАНЫ",
+            newGroup: isEn ? "+ New group" : "+ Новая группа",
+            emptyGroups: isEn ? "No shared groups yet." : "У вас пока нет общих групп.",
+            profile: isEn ? "PROFILE" : "ПРОФИЛЬ",
+            theme: isEn ? "🎨 Theme" : "🎨 Тема",
+            dark: isEn ? "Dark" : "Тёмная",
+            light: isEn ? "Light" : "Светлая",
+            newPlan: isEn ? "NEW PLAN" : "НОВЫЙ ПЛАН",
+            editPlan: isEn ? "EDIT PLAN" : "РЕДАКТИРОВАТЬ",
+            save: isEn ? "Save" : "Сохранить",
+            cancel: isEn ? "Cancel" : "Отмена",
+            create: isEn ? "Create" : "Создать",
+            close: isEn ? "Close" : "Закрыть",
+            magicBtn: isEn ? "✨ Find free slots" : "✨ Поиск общих окошек",
+            back: isEn ? "↩ Back" : "↩ Назад",
+            roleCreator: isEn ? "Creator" : "Создатель",
+            roleMember: isEn ? "Member" : "Участник",
+            copy: isEn ? "Copy" : "Копировать",
+            copied: isEn ? "Link copied!" : "Ссылка скопирована!",
+            newGroupTitle: isEn ? "NEW GROUP" : "НОВАЯ ГРУППА",
+            freeTimeTitle: isEn ? "FREE TIME" : "СВОБОДНОЕ ВРЕМЯ",
+            noSlots: isEn ? "No free slots available." : "К сожалению, свободных окошек нет. Все заняты.",
+            inviteTitle: isEn ? "🎁 Invite friends" : "🎁 Пригласить друзей",
+            inviteDesc: isEn ? "If SyncPlan helps you, share it with a friend." : "Если SyncPlan помогает — поделитесь с другом.",
+            shareBtn: isEn ? "Share" : "Поделиться",
+            appearance: isEn ? "APPEARANCE" : "ВНЕШНИЙ ВИД",
+            accentColor: isEn ? "✨ Accent color" : "✨ Акцент",
+            algoTitle: isEn ? "ALGORITHM & NOTIFICATIONS" : "АЛГОРИТМ И УВЕДОМЛЕНИЯ",
+            notifications: isEn ? "🔔 Bot notifications" : "🔔 Уведомления от бота",
+            membersTitle: isEn ? "MEMBERS" : "УЧАСТНИКИ",
+            quietHours: isEn ? "🌙 Quiet hours" : "🌙 Тихие часы"
+        };
+
+        const categories = { 
+            meeting: { dot: 'dot-peach', iconClass: 'icon-peach', icon: '🤝', label: isEn ? 'MEETING' : 'ВСТРЕЧА' }, 
+            work: { dot: 'dot-grey', iconClass: 'icon-grey', icon: '💼', label: isEn ? 'WORK' : 'РАБОТА' }, 
+            personal: { dot: 'dot-grey', iconClass: 'icon-grey', icon: '⚡', label: isEn ? 'PERSONAL' : 'ЛИЧНОЕ' }, 
+            sport: { dot: 'dot-grey', iconClass: 'icon-grey', icon: '🏋️', label: isEn ? 'SPORT' : 'СПОРТ' } 
+        };
+
+        const setText = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
+
+        setText('text-today', t.today);
+        setText('empty-text', t.emptyPersonal);
+        setText('header-groups', t.sharedPlans);
+        setText('btn-create-group', t.newGroup);
+        setText('empty-groups-text', t.emptyGroups);
+        setText('header-profile', t.profile);
+        setText('text-settings', t.settings);
+        setText('text-theme', t.theme);
+        setText('opt-dark', t.dark);
+        setText('opt-light', t.light);
+        setText('magic-slots-btn', t.magicBtn);
+        setText('btn-back-group', t.back);
+        setText('close-modal', t.cancel);
+        setText('save-task', t.save);
+        setText('close-group-modal', t.cancel);
+        setText('save-group', t.create);
+        setText('opt-meeting', categories.meeting.label);
+        setText('opt-work', categories.work.label);
+        setText('opt-personal', categories.personal.label);
+        setText('opt-sport', categories.sport.label);
+        setText('modal-group-title', t.newGroupTitle);
+        setText('modal-slots-title', t.freeTimeTitle);
+        setText('close-slots-btn', t.close);
+        setText('t-invite-title', t.inviteTitle);
+        setText('t-invite-desc', t.inviteDesc);
+        setText('t-share', t.shareBtn);
+        setText('t-copy', t.copy);
+        setText('t-appearance', t.appearance);
+        setText('t-accent', t.accentColor);
+        setText('t-algo', t.algoTitle);
+        setText('t-notif', t.notifications);
+        setText('t-quiet', t.quietHours);
+        setText('modal-members-title', t.membersTitle);
+        setText('close-members-btn', t.close);
+
+        const calWeekdaysContainer = document.getElementById('cal-weekdays-container');
+        if (calWeekdaysContainer) {
+            t.shortDays.forEach(day => {
+                let span = document.createElement('span'); span.innerText = day;
+                calWeekdaysContainer.appendChild(span);
+            });
+        }
+
+        // ==========================================
+        // НАСТРОЙКИ (ТЕМА, ЦВЕТ, БАЗА ДАННЫХ)
+        // ==========================================
+        async function loadSettings() {
+            try {
+                const res = await fetch(`${API_BASE}/api/users/${currentUserId}/settings`);
+                const settings = await res.json();
+                
+                document.getElementById('theme-select').value = settings.theme || 'dark';
+                applyTheme(settings.theme || 'dark');
+                
+                const colorEl = document.querySelector(`.color-circle[data-color="${settings.accent}"]`);
+                if(colorEl) changeAccent(settings.accent, colorEl, false);
+                
+                document.getElementById('notif-toggle').checked = settings.notifications === 1;
+            } catch (e) {}
+        }
+
+        async function saveSettings() {
+            const theme = document.getElementById('theme-select').value;
+            const accent = document.querySelector('.color-circle.active')?.dataset.color || '#E3A690';
+            const notif = document.getElementById('notif-toggle').checked ? 1 : 0;
+            
+            await fetch(`${API_BASE}/api/users/${currentUserId}/settings`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({theme, accent, notifications: notif})
+            });
+        }
+
+        window.changeAccent = function(color, element, shouldSave) {
+            document.documentElement.style.setProperty('--accent', color);
+            if (color === '#E3A690') document.documentElement.style.setProperty('--accent-bg', '#3B2E2A');
+            else if (color === '#84A6C5') document.documentElement.style.setProperty('--accent-bg', '#2A3440');
+            else if (color === '#9CA4D6') document.documentElement.style.setProperty('--accent-bg', '#2F3245');
+            else if (color === '#A6C584') document.documentElement.style.setProperty('--accent-bg', '#323E27');
+
+            document.querySelectorAll('.color-circle').forEach(el => el.classList.remove('active'));
+            if(element) element.classList.add('active');
+            
+            if(shouldSave) saveSettings();
+        };
+
+        window.applyThemeAndSave = function() {
+            const theme = document.getElementById('theme-select').value;
+            applyTheme(theme);
+            saveSettings();
+        };
+
+        function applyTheme(theme) {
+            if (theme === 'light') {
+                document.documentElement.style.setProperty('--bg', '#F1F1EF');
+                document.documentElement.style.setProperty('--surface', '#FFFFFF');
+                document.documentElement.style.setProperty('--surface-light', '#E5E5EA');
+                document.documentElement.style.setProperty('--text-main', '#141518');
+                document.documentElement.style.setProperty('--text-sec', '#86888D');
+                document.documentElement.style.setProperty('--border', 'rgba(0, 0, 0, 0.08)');
+                tg.setHeaderColor('#F1F1EF'); tg.setBackgroundColor('#F1F1EF');
+            } else {
+                document.documentElement.style.setProperty('--bg', '#141518');
+                document.documentElement.style.setProperty('--surface', '#222328');
+                document.documentElement.style.setProperty('--surface-light', '#2C2D32');
+                document.documentElement.style.setProperty('--text-main', '#FFFFFF');
+                document.documentElement.style.setProperty('--text-sec', '#86888D');
+                document.documentElement.style.setProperty('--border', 'rgba(255, 255, 255, 0.08)');
+                tg.setHeaderColor('#141518'); tg.setBackgroundColor('#141518');
+            }
+        }
+
+        window.shareBot = function() {
+            const link = "https://t.me/syncplan_bot";
+            if(tg.openTelegramLink) tg.openTelegramLink(link);
+            else window.open(link, '_blank');
+        };
+
+        window.copyBotLink = function() { copyToClipboard("https://t.me/syncplan_bot"); };
+
+        window.toggleQuietHours = function() {
+            const toggle = document.getElementById('quiet-toggle');
+            const times = document.getElementById('quiet-times');
+            if(!toggle || !times) return;
+            
+            if (toggle.checked) {
+                times.style.opacity = '1';
+                times.style.pointerEvents = 'auto';
+            } else {
+                times.style.opacity = '0.3';
+                times.style.pointerEvents = 'none';
+            }
+        };
+
+        // ==========================================
+        // ЛОГИКА КАЛЕНДАРЯ
+        // ==========================================
+        let selectedDate = new Date(); 
+        let viewDate = new Date(); 
+        let isCalendarExpanded = false;
+
+        function getCurrentViewedDateString() {
+            const offset = selectedDate.getTimezoneOffset();
+            let localDate = new Date(selectedDate.getTime() - (offset*60*1000));
+            return localDate.toISOString().split('T')[0];
+        }
+
+        function renderWeekStrip() {
+            const strip = document.getElementById('week-strip');
+            if(!strip) return;
+            strip.innerHTML = '';
+            
+            let dayOfWeek = selectedDate.getDay() === 0 ? 6 : selectedDate.getDay() - 1; 
+            let startOfWeek = new Date(selectedDate);
+            startOfWeek.setDate(selectedDate.getDate() - dayOfWeek);
+
+            for(let i=0; i<7; i++) {
+                let d = new Date(startOfWeek);
+                d.setDate(d.getDate() + i);
+
+                let isSelected = d.getDate() === selectedDate.getDate() && d.getMonth() === selectedDate.getMonth();
+                let el = document.createElement('div');
+                el.className = `cal-day current-month ${isSelected ? 'active' : ''}`;
+                el.innerText = d.getDate();
+                el.onclick = () => {
+                    selectedDate = new Date(d);
+                    viewDate = new Date(d);
+                    updateDateDisplay();
+                };
+                strip.appendChild(el);
+            }
+        }
+
+        function renderMonthGrid() {
+            const grid = document.getElementById('month-grid');
+            if(!grid) return;
+            grid.innerHTML = '';
+            
+            let firstDay = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1).getDay(); 
+            let daysInMonth = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate(); 
+            let startDay = firstDay === 0 ? 6 : firstDay - 1; 
+
+            let prevMonthDays = new Date(viewDate.getFullYear(), viewDate.getMonth(), 0).getDate();
+            for (let i = startDay - 1; i >= 0; i--) { 
+                const em = document.createElement('div'); em.className = 'cal-day muted'; em.innerText = prevMonthDays - i;
+                grid.appendChild(em); 
+            }
+            
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dayCell = document.createElement('div'); 
+                dayCell.className = 'cal-day current-month'; dayCell.innerText = i;
+                if (i === selectedDate.getDate() && viewDate.getMonth() === selectedDate.getMonth() && viewDate.getFullYear() === selectedDate.getFullYear()) {
+                    dayCell.classList.add('active');
+                }
+                dayCell.addEventListener('click', () => { selectedDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), i); updateDateDisplay(); collapseCalendar(); });
+                grid.appendChild(dayCell);
+            }
+            
+            let totalCells = startDay + daysInMonth;
+            let remainingCells = (7 - (totalCells % 7)) % 7;
+            if(remainingCells !== 7 && remainingCells > 0) {
+                for(let i=1; i<=remainingCells; i++) {
+                    const em = document.createElement('div'); em.className = 'cal-day muted'; em.innerText = i;
+                    grid.appendChild(em); 
+                }
+            }
+        }
+
+        function expandCalendar() {
+            isCalendarExpanded = true;
+            document.getElementById('week-strip').style.display = 'none';
+            document.getElementById('month-grid').style.display = 'grid';
+            document.getElementById('cal-nav-row').classList.add('show');
+            document.getElementById('calendar-block').classList.add('expanded');
+            document.getElementById('cal-toggle-icon').innerText = '▲';
+            renderMonthGrid();
+        }
+
+        function collapseCalendar() {
+            isCalendarExpanded = false;
+            viewDate = new Date(selectedDate);
+            document.getElementById('cal-nav-row').classList.remove('show');
+            document.getElementById('week-strip').style.display = 'grid';
+            document.getElementById('month-grid').style.display = 'none';
+            document.getElementById('calendar-block').classList.remove('expanded');
+            document.getElementById('cal-toggle-icon').innerText = '▼';
+            renderWeekStrip();
+        }
+
+        window.toggleCalendar = function() {
+            if(isCalendarExpanded) collapseCalendar();
+            else expandCalendar();
+        }
+
+        window.changeMonth = function(delta) {
+            viewDate.setMonth(viewDate.getMonth() + delta);
+            setText('expanded-month-title', `${t.monthsNom[viewDate.getMonth()]} ${viewDate.getFullYear()}`);
+            renderMonthGrid();
+        }
+
+        const calBlock = document.getElementById('calendar-block');
+        if(calBlock) {
+            let calStartY = 0;
+            calBlock.addEventListener('touchstart', (e) => { calStartY = e.touches[0].clientY; }, {passive: true});
+            calBlock.addEventListener('touchend', (e) => {
+                if(calStartY === 0) return;
+                let diff = e.changedTouches[0].clientY - calStartY;
+                if (diff > 40 && !isCalendarExpanded) expandCalendar();
+                else if (diff < -40 && isCalendarExpanded) collapseCalendar();
+                calStartY = 0;
+            });
+        }
+
+        async function fetchTasksForDate(dateString) {
+            try {
+                const url = currentGroupId ? `${API_BASE}/api/groups/${currentGroupId}/tasks?date=${dateString}` : `${API_BASE}/api/tasks/${currentUserId}?date=${dateString}`;
+                const response = await fetch(url);
+                const tasks = await response.json();
+                
+                const cardsContainer = document.getElementById('cards-container');
+                if(cardsContainer) cardsContainer.innerHTML = '';
+                const emptyPersonal = document.getElementById('empty-state-personal');
+                
+                if (tasks.length === 0) {
+                    if(emptyPersonal) emptyPersonal.style.display = 'flex';
+                } else {
+                    if(emptyPersonal) emptyPersonal.style.display = 'none';
+                    tasks.forEach(task => renderTaskCard(task));
+                }
+            } catch (err) {}
+        }
+
+        function updateDateDisplay() {
+            viewDate = new Date(selectedDate);
+            setText('header-month-year', `${t.monthsNom[viewDate.getMonth()]} ${viewDate.getFullYear()}`);
+            setText('expanded-month-title', `${t.monthsNom[viewDate.getMonth()]} ${viewDate.getFullYear()}`);
+            setText('display-day-number', selectedDate.getDate());
+            setText('display-day-name', t.days[selectedDate.getDay()]);
+            
+            const taskDateInput = document.getElementById('task-date');
+            if(taskDateInput) taskDateInput.value = getCurrentViewedDateString();
+            
+            if(isCalendarExpanded) renderMonthGrid();
+            else renderWeekStrip();
+            
+            fetchTasksForDate(getCurrentViewedDateString()); 
+        }
+
+        updateDateDisplay();
+
+        // ==========================================
+        // НАВИГАЦИЯ И ГРУППЫ
+        // ==========================================
+        const navPersonal = document.getElementById('nav-personal'); 
+        const navGroups = document.getElementById('nav-groups');
+        const navProfile = document.getElementById('nav-profile');
+        
+        function switchView(target) {
+            const viewCalendar = document.getElementById('view-calendar');
+            const viewGroupsList = document.getElementById('view-groups-list');
+            const viewProfile = document.getElementById('view-profile');
+
+            if(viewCalendar) viewCalendar.style.display = 'none';
+            if(viewGroupsList) viewGroupsList.style.display = 'none';
+            if(viewProfile) viewProfile.style.display = 'none';
+            
+            if(navPersonal) navPersonal.classList.remove('active');
+            if(navGroups) navGroups.classList.remove('active');
+            if(navProfile) navProfile.classList.remove('active');
+            
+            if(target === 'personal') {
+                if(viewCalendar) viewCalendar.style.display = 'block';
+                if(navPersonal) navPersonal.classList.add('active');
+                currentGroupId = null; 
+                
+                const btnBackGroup = document.getElementById('btn-back-group');
+                const groupTitleHeader = document.getElementById('group-title-header');
+                const magicSlotsBtn = document.getElementById('magic-slots-btn');
+                const headerMonthYear = document.getElementById('btn-open-calendar');
+                const membersBtn = document.getElementById('members-btn');
+                
+                if(btnBackGroup) btnBackGroup.style.display = 'none';
+                if(groupTitleHeader) groupTitleHeader.style.display = 'none';
+                if(magicSlotsBtn) magicSlotsBtn.style.display = 'none';
+                if(membersBtn) membersBtn.style.display = 'none';
+                
+                if(headerMonthYear) {
+                    headerMonthYear.style.display = 'inline-flex';
+                    headerMonthYear.style.pointerEvents = 'auto'; 
+                }
+                
+                updateDateDisplay();
+            } else if (target === 'groups') {
+                if(viewGroupsList) viewGroupsList.style.display = 'block';
+                if(navGroups) navGroups.classList.add('active');
+                fetchGroups();
+            } else if (target === 'profile') {
+                if(viewProfile) viewProfile.style.display = 'block';
+                if(navProfile) navProfile.classList.add('active');
+            }
+        }
+
+        if(navPersonal) navPersonal.addEventListener('click', () => switchView('personal'));
+        if(navGroups) navGroups.addEventListener('click', () => switchView('groups'));
+        if(navProfile) navProfile.addEventListener('click', () => switchView('profile'));
+        window.goBackToGroups = function() { switchView('groups'); }
+
+        const modalGroup = document.getElementById('modal-group');
+        const btnCreateGroup = document.getElementById('btn-create-group');
+        if(btnCreateGroup) {
+            btnCreateGroup.addEventListener('click', () => { 
+                const titleInput = document.getElementById('group-title');
+                if(titleInput) titleInput.value = ''; 
+                if(modalGroup) modalGroup.style.display = 'flex'; 
+            });
+        }
+        
+        const closeGroupModal = document.getElementById('close-group-modal');
+        if(closeGroupModal) {
+            closeGroupModal.addEventListener('click', () => { 
+                if(modalGroup) modalGroup.style.display = 'none'; 
+            });
+        }
+
+        const saveGroup = document.getElementById('save-group');
+        if(saveGroup) {
+            saveGroup.addEventListener('click', async () => {
+                const titleInput = document.getElementById('group-title');
+                if(!titleInput) return;
+                const title = titleInput.value.trim();
+                if (!title) return;
+                try {
+                    await fetch(`${API_BASE}/api/groups`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, title: title }) });
+                    if(modalGroup) modalGroup.style.display = 'none'; 
+                    fetchGroups(); 
+                } catch (err) {}
+            });
+        }
+
+        async function fetchGroups() {
+            try {
+                const response = await fetch(`${API_BASE}/api/groups/${currentUserId}`);
+                const groups = await response.json();
+                const container = document.getElementById('groups-container'); 
+                if(!container) return;
+                
+                container.innerHTML = '';
+                const emptyGroups = document.getElementById('empty-state-groups');
+                if (groups.length === 0) {
+                    if(emptyGroups) emptyGroups.style.display = 'flex';
+                } else {
+                    if(emptyGroups) emptyGroups.style.display = 'none';
+                    groups.forEach(group => renderGroupCard(group)); 
+                }
+            } catch (err) {}
+        }
+
+        function renderGroupCard(group) {
+            const inviteLink = `https://t.me/syncplan_bot?start=${group.invite_code}`;
+            const card = document.createElement('div');
+            card.innerHTML = `
+                <div class="group-header-card" onclick='openGroupCalendar(${group.id}, "${group.title}")'>
+                    <div class="group-icon">👥</div>
+                    <div><div class="group-title-main">${group.title}</div><div class="group-subtitle-main">${group.role === 'admin' ? t.roleCreator : t.roleMember}</div></div>
+                </div>
+                <div class="invite-box"><div class="invite-link">${inviteLink}</div><button class="copy-btn" onclick="copyToClipboard('${inviteLink}', event)">${t.copy}</button></div>
+            `;
+            const container = document.getElementById('groups-container');
+            if(container) container.appendChild(card);
+        }
+
+        window.openGroupCalendar = function(id, title) {
+            currentGroupId = id;
+            
+            const btnBackGroup = document.getElementById('btn-back-group');
+            if(btnBackGroup) btnBackGroup.style.display = 'inline-block';
+            
+            setText('group-title-header', title.toUpperCase());
+            const groupTitleHeader = document.getElementById('group-title-header');
+            if(groupTitleHeader) groupTitleHeader.style.display = 'inline-block';
+            
+            const headerMonthYear = document.getElementById('btn-open-calendar');
+            if(headerMonthYear) headerMonthYear.style.display = 'none';
+            
+            const magicSlotsBtn = document.getElementById('magic-slots-btn');
+            if(magicSlotsBtn) magicSlotsBtn.style.display = 'flex';
+
+            const membersBtn = document.getElementById('members-btn');
+            if(membersBtn) membersBtn.style.display = 'flex';
+            
+            const viewGroupsList = document.getElementById('view-groups-list');
+            const viewCalendar = document.getElementById('view-calendar');
+
+            if(viewGroupsList) viewGroupsList.style.display = 'none'; 
+            if(viewCalendar) viewCalendar.style.display = 'block';
+            updateDateDisplay();
+        };
+
+        window.copyToClipboard = function(text, event) { 
+            if(event) event.stopPropagation();
+            navigator.clipboard.writeText(text).then(() => { tg.showAlert(t.copied); }); 
+        };
+
+        window.findFreeSlots = async function() {
+            try {
+                const dateString = getCurrentViewedDateString();
+                const response = await fetch(`${API_BASE}/api/groups/${currentGroupId}/free_slots?date=${dateString}`);
+                const slots = await response.json();
+                const container = document.getElementById('slots-container');
+                if(!container) return;
+                
+                container.innerHTML = '';
+                
+                if (slots.length === 0) {
+                    container.innerHTML = `<div style="color:var(--text-sec); text-align:center;">${t.noSlots}</div>`;
+                } else {
+                    slots.forEach(slot => {
+                        const el = document.createElement('div');
+                        el.className = 'slot-card';
+                        el.innerText = `${slot.start} — ${slot.end}`;
+                        container.appendChild(el);
+                    });
+                }
+                const modalSlots = document.getElementById('modal-slots');
+                if(modalSlots) modalSlots.style.display = 'flex';
+            } catch (err) {}
+        }
+        
+        window.openMembers = async function() {
+            try {
+                const res = await fetch(`${API_BASE}/api/groups/${currentGroupId}/members`);
+                const members = await res.json();
+                const container = document.getElementById('members-container');
+                if(!container) return;
+                container.innerHTML = '';
+                
+                const myRole = members.find(m => m.user_id === currentUserId)?.role;
+                
+                members.forEach(m => {
+                    const isMe = m.user_id === currentUserId;
+                    const roleLabel = m.role === 'admin' ? t.roleCreator : t.roleMember;
+                    const name = isMe ? `${m.first_name} (Вы)` : m.first_name;
+                    
+                    let kickBtn = '';
+                    if (myRole === 'admin' && !isMe) {
+                        kickBtn = `<button onclick="kickMember(${m.user_id})" style="background:none; border:none; color:#D15C41; font-size:20px; cursor:pointer;">✖</button>`;
+                    }
+                    
+                    container.innerHTML += `
+                        <div class="member-row">
+                            <div style="display:flex; flex-direction:column;">
+                                <span class="member-name">${name}</span>
+                                <span class="member-role">${roleLabel}</span>
+                            </div>
+                            ${kickBtn}
+                        </div>
+                    `;
+                });
+                const modalMembers = document.getElementById('modal-members');
+                if(modalMembers) modalMembers.style.display = 'flex';
+            } catch (err) {}
+        };
+        
+        window.kickMember = async function(userId) {
+            if(!confirm('Удалить участника?')) return;
+            await fetch(`${API_BASE}/api/groups/${currentGroupId}/members/${userId}?admin_id=${currentUserId}`, {method: 'DELETE'});
+            openMembers();
+        };
+
+        // ==========================================
+        // ЛОГИКА ЗАДАЧ И СВАЙПЫ
+        // ==========================================
+        const modalTask = document.getElementById('modal'); 
+        const saveBtn = document.getElementById('save-task');
+        let currentEditingCard = null;
+        
+        function openEditModal(card) {
+            currentEditingCard = card; 
+            setText('modal-title', t.editPlan);
+            
+            const tt = document.getElementById('task-type');
+            if(tt) tt.value = card.dataset.type; 
+            
+            const tTitle = document.getElementById('task-title');
+            if(tTitle) tTitle.value = card.dataset.title; 
+            
+            const tDate = document.getElementById('task-date');
+            if(tDate) tDate.value = card.dataset.date; 
+            
+            const tts = document.getElementById('task-time-start');
+            if(tts) tts.value = card.dataset.timeStart; 
+            
+            const tte = document.getElementById('task-time-end');
+            if(tte) tte.value = card.dataset.timeEnd;
+            
+            if(modalTask) modalTask.style.display = 'flex';
+        }
+
+        const addBtn = document.getElementById('add-btn');
+        if(addBtn) {
+            addBtn.addEventListener('click', () => { 
+                currentEditingCard = null; 
+                setText('modal-title', t.newPlan);
+                
+                const tTitle = document.getElementById('task-title');
+                if(tTitle) tTitle.value = ''; 
+                
+                const tts = document.getElementById('task-time-start');
+                if(tts) tts.value = ''; 
+                
+                const tte = document.getElementById('task-time-end');
+                if(tte) tte.value = ''; 
+                
+                if(modalTask) modalTask.style.display = 'flex'; 
+            });
+        }
+        
+        const closeBtn = document.getElementById('close-modal');
+        if(closeBtn) {
+            closeBtn.addEventListener('click', () => { if(modalTask) modalTask.style.display = 'none'; });
+        }
+
+        if(saveBtn) {
+            saveBtn.addEventListener('click', async () => {
+                const tTitle = document.getElementById('task-title');
+                const tDate = document.getElementById('task-date');
+                if(!tTitle || !tDate) return;
+                
+                const title = tTitle.value.trim(); 
+                const date = tDate.value; 
+                if (!title || !date) return;
+                
+                const tt = document.getElementById('task-type');
+                const tts = document.getElementById('task-time-start');
+                const tte = document.getElementById('task-time-end');
+                
+                const taskData = { 
+                    title: title, 
+                    category: tt ? tt.value : 'work', 
+                    task_date: date, 
+                    time_start: tts ? tts.value : '', 
+                    time_end: tte ? tte.value : '', 
+                    group_id: currentGroupId 
+                };
+                
+                try {
+                    if (currentEditingCard) {
+                        await fetch(`${API_BASE}/api/tasks/${currentEditingCard.dataset.dbId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskData) });
+                    } else {
+                        taskData.user_id = currentUserId; 
+                        await fetch(`${API_BASE}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskData) });
+                    }
+                    fetchTasksForDate(getCurrentViewedDateString());
+                } catch(e) {}
+                if(modalTask) modalTask.style.display = 'none';
+            });
+        }
+
+        function renderTaskCard(task) {
+            const cat = categories[task.category] || categories.work;
+            let timeText = ''; 
+            if (task.time_start && task.time_end) timeText = `${task.time_start} - ${task.time_end}`; 
+            else if (task.time_start) timeText = (isEn ? `FROM ` : `С `) + task.time_start; 
+            else if (task.time_end) timeText = (isEn ? `UNTIL ` : `ДО `) + task.time_end; 
+            else timeText = (isEn ? 'ALL DAY' : 'ВЕСЬ ДЕНЬ');
+            
+            const wrapper = document.createElement('div'); wrapper.className = 'card-container';
+            const leftActions = document.createElement('div'); leftActions.className = 'card-actions-left'; leftActions.innerHTML = '<button class="action-btn">⚙️</button>';
+            const rightActions = document.createElement('div'); rightActions.className = 'card-actions-right'; rightActions.innerHTML = '<button class="action-btn">🗑️</button>';
+            
+            const newCard = document.createElement('div'); newCard.className = 'task-card';
+            newCard.dataset.dbId = task.id; newCard.dataset.type = task.category; newCard.dataset.title = task.title; newCard.dataset.date = task.task_date; newCard.dataset.timeStart = task.time_start; newCard.dataset.timeEnd = task.time_end;
+            
+            newCard.innerHTML = `
+                <div>
+                    <div class="task-meta"><div class="dot ${cat.dot}"></div> ${timeText} | ${cat.label}</div>
+                    <div class="task-title">${task.title}</div>
+                </div>
+                <div class="task-icon ${cat.iconClass}">${cat.icon}</div>
+            `;
+            
+            leftActions.querySelector('button').onclick = () => { newCard.style.transform = `translateX(0)`; openEditModal(newCard); };
+            rightActions.querySelector('button').onclick = async () => { await fetch(`${API_BASE}/api/tasks/${task.id}`, { method: 'DELETE' }); fetchTasksForDate(getCurrentViewedDateString()); };
+            
+            wrapper.appendChild(leftActions); wrapper.appendChild(rightActions); wrapper.appendChild(newCard); 
+            addSwipeActions(newCard); 
+            const cContainer = document.getElementById('cards-container');
+            if(cContainer) cContainer.appendChild(wrapper);
+        }
+
+        function addSwipeActions(card) {
+            let startX = 0; let startY = 0; let currentX = 0; let isDragging = false; let isSwiping = false;
+            
+            card.addEventListener('touchstart', (e) => { 
+                startX = e.touches[0].clientX; startY = e.touches[0].clientY; 
+                isDragging = true; isSwiping = false; card.style.transition = 'none'; 
+            }, {passive: true});
+            
+            card.addEventListener('touchmove', (e) => { 
+                if (!isDragging) return; 
+                let diffX = e.touches[0].clientX - startX; 
+                let diffY = e.touches[0].clientY - startY; 
+                
+                if (!isSwiping) {
+                    if (Math.abs(diffX) > Math.abs(diffY)) { isSwiping = true; } 
+                    else { isDragging = false; return; }
+                }
+                
+                currentX = diffX; 
+                if (currentX < -80) currentX = -80; 
+                if (currentX > 80) currentX = 80; 
+                card.style.transform = `translateX(${currentX}px)`; 
+            });
+            
+            card.addEventListener('touchend', (e) => { 
+                if (!isDragging) return;
+                isDragging = false; card.style.transition = 'transform 0.2s'; 
+                
+                if (currentX < -40) { card.style.transform = `translateX(-80px)`; }
+                else if (currentX > 40) { card.style.transform = `translateX(80px)`; }
+                else { card.style.transform = `translateX(0)`; } 
+            });
+        }
+    </script>
+</body>
+</html>
